@@ -1,0 +1,74 @@
+##导入通用配置
+include ../../common.mk
+
+HEADERS += -I./include/third_party/cjson
+HEADERS += -I./include/third_party
+HEADERS += -I./include
+
+## LIBS: 由子项目维护的.so动态库和.a静态库文件列表（当make时，将按LIBS的声明加载.so文件或.a文件）
+ifeq ($(CC), gcc)
+LIBS = -lstdc++ $(3RDLIB) -L$(ROOT_OUTPUT)/lib
+else
+LIBS = -lstdc++ $(3RDLIB) -L$(ROOT_OUTPUT)/lib 
+endif
+
+##
+## TARGET: 子项目make时生成的可执行文件名称
+##
+TARGET = libbasic.so
+
+.PHONY:all  clean  install  debug  show  bsp
+
+all:$(TARGET) 
+	@echo ''
+	@echo -e '\033[1;33m--------------------------------------------------------------------------------\033[0m'
+	@echo -e '\033[1;32m Library\033[1;35m $(TARGET)\033[1;32m created (ARCH:$(MACHINE)). \033[0m'
+	@echo -n -e '\033[1;32m Version \033[1;35m'
+	@strings $(TARGET) | grep 'INSIDE_VERSION_CODE\ :' | sed 's/^[^:]*:\ */v/'
+	@echo -e '\033[1;32m Then, you can: \033[0m'
+	@echo -e '\033[1;36m cp ./$(TARGET) /media/datadisk/rootfs/home/lib/ \033[0m'
+	@echo -e '\033[1;33m--------------------------------------------------------------------------------\033[0m'
+$(TARGET): $(source) 
+	@echo -e '  LD\t'$@
+	@$(CXX)  -shared -fPIC -w -o $@ $^ $(WOPT) 
+	@if [ $(RLSVERS) -gt 0 ]; then echo '  STRIP\t$@'; $(CROSS_COMPILE)strip $(TARGET); fi
+%.o:%.c
+	@echo -e '  CC\t'$^
+	@$(CXX) -fPIC $(CXXFLAG) $(HEADERS) -o $@ -c $^
+%.o:%.cpp
+	@echo -e '  CC\t'$^
+	@$(CXX) -fPIC $(CXXFLAG) $(HEADERS) -o $@ -c $^
+clean:
+	@echo -e '  RM\tclean'
+	@$(RM)  *.o  $(TARGET) $(patsubst %,%/*.o,$(DIRS)) *.bak $(patsubst %,%/*.bak,$(DIRS)) 
+cleanup:
+	@echo -e '  RM\tcleanup'
+	@$(RM)  *.o  $(TARGET) $(patsubst %,%/*.o,$(DIRS)) *.bak $(patsubst %,%/*.bak,$(DIRS)) $(ROOT_OUTPUT)/$(TARGET)
+install:
+	@echo -e '  COPY\t'$(TARGET)' TO '$(ROOT_OUTPUT)'/lib'
+	@cp -u $(TARGET) $(ROOT_OUTPUT)/lib
+	@echo -e '  COPY\t'$(TARGET)' TO '$(INSTALL_PATH)'/lib'
+	@cp -u $(TARGET) $(INSTALL_PATH)/lib
+bsp:$(TARGET)
+	@echo -e '\033[1;33m--------------------------------------------------------------------------------\033[0m'
+	@echo -e '\033[1;32m Library\033[1;35m $(TARGET)\033[1;32m created (ARCH:$(MACHINE)). \033[0m'
+	@echo -n -e '\033[1;32m Version \033[1;35m'
+	@strings $(TARGET) | grep 'INSIDE_VERSION_CODE\ :' | sed 's/^[^:]*:\ */v/'
+	@echo -n -e '\033[1;32m Size    \033[1;35m'
+	@ls -lht $(TARGET) | awk '{print $$5}'
+	@echo -e '\033[1;33m--------------------------------------------------------------------------------\033[0m'
+	@echo -n -e '\033[1;36m'
+	@echo -e '\033[1;32m Done. \033[0m'
+debug:
+	$(RM)  ../Debug
+show:
+	@echo ''
+	@echo '$(CC) -c $(HEADERS) '
+	@echo ''
+	@echo $(FILES)
+	@echo ''
+	@echo $(COBJS)
+	@echo ''
+	@echo $(source)
+	@echo ''
+

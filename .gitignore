@@ -1,0 +1,16 @@
+# 只跟踪自己维护的代码，其余全部忽略
+/*
+!/.gitignore
+!/buildroot/
+/buildroot/*
+!/buildroot/package/
+/buildroot/package/*
+!/buildroot/package/sensorBridge/
+!/external/
+/external/*
+!/external/str2str/
+
+# 编译产物
+*.o
+*.d
+/buildroot/package/sensorBridge/sensorBridge
