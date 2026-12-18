@@ -42,9 +42,30 @@ int Config::configDefaultPara() {
     JsonObject jsonMqtt;
     jsonMqtt.Add("ip", "1.94.49.218");
     jsonMqtt.Add("port", 1883);
-    jsonMqtt.Add("username", "");
-    jsonMqtt.Add("password", "");
+    jsonMqtt.Add("username", "cbuser");
+    jsonMqtt.Add("password", "cb123456");
     jsonRoot.Add("mqtt",jsonMqtt);
+
+    //CORS / RTK 差分
+    JsonObject jsonNtrip;
+    jsonNtrip.Add("enable", (s32)1);
+    jsonNtrip.Add("device", std::string("/dev/ttyS4"));
+    jsonNtrip.Add("baudrate", (s32)115200);
+    jsonNtrip.Add("power_channel", (s32)9);
+    jsonNtrip.Add("power_delay_ms", (s32)3000);
+    jsonNtrip.Add("host", std::string(""));
+    jsonNtrip.Add("port", (s32)2101);
+    jsonNtrip.Add("mount", std::string(""));
+    jsonNtrip.Add("user", std::string(""));
+    jsonNtrip.Add("password", std::string(""));
+    jsonNtrip.Add("lat", (f64)0.0);
+    jsonNtrip.Add("lon", (f64)0.0);
+    jsonNtrip.Add("height", (f64)0.0);
+    jsonNtrip.Add("gga_interval_ms", (s32)10000);
+    jsonNtrip.Add("local_port", (s32)2102);
+    jsonNtrip.Add("min_quality", (s32)4);
+    jsonNtrip.Add("report_interval_ms", (s32)5000);
+    jsonRoot.Add("ntrip",jsonNtrip);
 
     //stepper duty
     JsonObject jsonDuty;
@@ -140,6 +161,68 @@ int Config::loadConfig() {
         stringBuffer.clear();
         if(jsonMqtt.Get("password",stringBuffer)){
             m_config.mqtt.password = stringBuffer;
+        }
+    }
+
+    //CORS / RTK 差分
+    JsonObject jsonNtrip;
+    if(jsonRoot.Get("ntrip",jsonNtrip)){
+        if(jsonNtrip.Get("enable",value)) {
+            m_config.ntrip.enable = value > 0 ? true : false;
+        }
+        stringBuffer.clear();
+        if(jsonNtrip.Get("device",stringBuffer)) {
+            m_config.ntrip.device = stringBuffer;
+        }
+        if(jsonNtrip.Get("baudrate",value)) {
+            m_config.ntrip.baudrate = value;
+        }
+        if(jsonNtrip.Get("power_channel",value)) {
+            m_config.ntrip.power_channel = value;
+        }
+        if(jsonNtrip.Get("power_delay_ms",value)) {
+            m_config.ntrip.power_delay_ms = value;
+        }
+        stringBuffer.clear();
+        if(jsonNtrip.Get("host",stringBuffer)) {
+            m_config.ntrip.host = stringBuffer;
+        }
+        if(jsonNtrip.Get("port",value)) {
+            m_config.ntrip.port = value;
+        }
+        stringBuffer.clear();
+        if(jsonNtrip.Get("mount",stringBuffer)) {
+            m_config.ntrip.mount = stringBuffer;
+        }
+        stringBuffer.clear();
+        if(jsonNtrip.Get("user",stringBuffer)) {
+            m_config.ntrip.user = stringBuffer;
+        }
+        stringBuffer.clear();
+        if(jsonNtrip.Get("password",stringBuffer)) {
+            m_config.ntrip.password = stringBuffer;
+        }
+        f64 fvalue = 0.0;
+        if(jsonNtrip.Get("lat",fvalue)) {
+            m_config.ntrip.lat = fvalue;
+        }
+        if(jsonNtrip.Get("lon",fvalue)) {
+            m_config.ntrip.lon = fvalue;
+        }
+        if(jsonNtrip.Get("height",fvalue)) {
+            m_config.ntrip.height = fvalue;
+        }
+        if(jsonNtrip.Get("gga_interval_ms",value)) {
+            m_config.ntrip.gga_interval_ms = value;
+        }
+        if(jsonNtrip.Get("local_port",value)) {
+            m_config.ntrip.local_port = value;
+        }
+        if(jsonNtrip.Get("min_quality",value)) {
+            m_config.ntrip.min_quality = value;
+        }
+        if(jsonNtrip.Get("report_interval_ms",value)) {
+            m_config.ntrip.report_interval_ms = value;
         }
     }
 

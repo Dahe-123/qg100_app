@@ -8,6 +8,7 @@
 #include "business/logger_manager.h"
 #include "business/module_manage.h"
 #include "business/step_manage.h"
+#include "business/ntrip_manage.h"
 #include "business/json_msg.h"
 #include "business/debug_cmd.h"
 #include "config/config.h"
@@ -18,6 +19,11 @@
 
 
 void HardwareInit() {
+    // OUT9 默认关闭，由 fan 命令控制。
+    if (PowerCtrl(NTRIP_POWER_DEV, 0, 9) < 0) {
+        LogN_R(TAG, "OUT9 power off failed\n");
+    }
+
     BY48Ctrl* by48_step_ctrl = BY48Ctrl::GetInstance();
     by48_step_ctrl->PowerOnInit();
 
@@ -192,6 +198,10 @@ int main(int argc, char *argv[]) {
 
     //硬件初始化
     HardwareInit();
+
+       //CORS / RTK 差分（配置里 enable=false 时线程只空转，不影响其它功能）
+    ThreadNtrip* thread_ntrip = new ThreadNtrip(nullptr, 120, "ntrip", true);
+    tm.CreateThreadObject(thread_ntrip);
 
     //1: 表示本地MQTT，2: 表示云端MQTT
     ThreadObjectMqtt* thread0 = new ThreadObjectMqtt(nullptr, 10, "Mqtt", true, 2);

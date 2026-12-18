@@ -305,12 +305,21 @@ s32 JsonSensorDataInterface::encodeCmdReq(JsonObject &send_json, SensorData &msg
     body_json.Add("longitude_f",msg.longitude_f);
     body_json.Add("soc",msg.soc);
     body_json.Add("lux",msg.lux);
+    if(msg.altitude_valid) {
+        body_json.Add("altitude-m", std::round(msg.altitude_m * 1000.0) / 1000.0);
+    } else {
+        body_json.AddNull("altitude-m");
+    }
     send_json.Add("params", body_json);
 
     return 0;
 }
 
 s32 JsonSensorDataInterface::encodeCmdReqManual(char *buffer, int size, SensorData &msg) {
+    char altitude_buf[64] = "null";
+    if(msg.altitude_valid) {
+        snprintf(altitude_buf, sizeof(altitude_buf), "%.3f", msg.altitude_m);
+    }
     // 构造完整的 JSON 字符串
     int len = snprintf(buffer, size,
         "{"
@@ -330,7 +339,8 @@ s32 JsonSensorDataInterface::encodeCmdReqManual(char *buffer, int size, SensorDa
             "\"longitude_f\": %.6f,"
             "\"soc\": %d,"
             "\"luxSta\": %d,"
-            "\"lux\": %d"
+            "\"lux\": %d,"
+            "\"altitude-m\": %s"
         "}"
         "}",
         m_app_name,
@@ -348,7 +358,8 @@ s32 JsonSensorDataInterface::encodeCmdReqManual(char *buffer, int size, SensorDa
         msg.longitude_f,
         msg.soc,
         msg.luxSta,
-        msg.lux
+        msg.lux,
+        altitude_buf
     );
 
     return 0;

@@ -8,7 +8,8 @@
 
 
 
-#define VERSION "2026-11-11 v1.0.0.9"
+//#define VERSION "2026-10-29 v1.0.0.9"
+#define VERSION "2026-12-17 v1.0.0.10"//新增RTK功能
 #define APP_NAME "sensorBridge"
 
 
@@ -28,6 +29,28 @@ struct MqttConfig {
     int port;                // 端口号
     std::string username;    // 用户名
     std::string password;    // 密码
+};
+
+// CORS / RTK 差分配置
+// 注意：板上旧 config.json 没有这一段，下面必须给默认值，否则字段全是空/0
+struct NtripConfig {
+    bool        enable          = false;              // 总开关
+    std::string device          = "/dev/ttyS4";       // RS-485_4
+    int         baudrate        = 115200;
+    int         power_channel   = 9;                  // 12V out9 给 RTK 供电
+    int         power_delay_ms  = 3000;               // 上电到串口出流的等待
+    std::string host            = "";                 // CORS 地址
+    int         port            = 2101;               // CORS 端口
+    std::string mount           = "";                 // 挂载点
+    std::string user            = "";
+    std::string password        = "";
+    double      lat             = 0.0;                // 静态坐标（固定解后取平均）
+    double      lon             = 0.0;
+    double      height          = 0.0;
+    int         gga_interval_ms = 10000;              // 向 CORS 上报 GGA 的周期
+    int         local_port      = 2102;               // str2str 本地 TCP
+    int         min_quality     = 4;                  // 只认 RTK 固定解
+    int         report_interval_ms = 5000;            // 上报周期（阶段 D 用）
 };
 
 // 步进电机Duty 配置
@@ -74,6 +97,7 @@ struct HeatingConfig {
 struct DeviceConfig {
     HeartConfig heartbeat;              // 心跳
     MqttConfig mqtt;                    // MQTT 配置
+    NtripConfig ntrip;                  // CORS / RTK 差分
     StepperDuty duty;                    // Duty 配置
     EthConfig debug;                    // 调试网口 配置
     SerialDeviceConfig battery;         // 外部电池
