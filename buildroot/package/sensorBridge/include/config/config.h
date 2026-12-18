@@ -8,7 +8,8 @@
 
 
 
-#define VERSION "2026-10-29 v1.0.0.9"
+//#define VERSION "2026-10-29 v1.0.0.9"
+#define VERSION "2026-12-17 v1.0.0.10"//新增RTK功能
 #define APP_NAME "sensorBridge"
 
 
