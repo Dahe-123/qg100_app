@@ -17,7 +17,6 @@
 #include "business/sensor/gps.h"
 #include "business/sensor/light_sensor.h"
 #include "business/sensor/remote_controller.h"
-#include "business/ntrip_manage.h"
 
 
 #undef TAG
@@ -1193,14 +1192,6 @@ s32 SensorInfo::RunReadBattery() {
 }
 
 s32 SensorInfo::RunReport() {
-    m_collect_data.altitude_valid = false;
-    ThreadNtrip* ntrip = ThreadNtrip::GetInstance();
-    NtripStatus status;
-    if(ntrip && ntrip->GetFixedStatus(status)) {
-        m_collect_data.altitude_m = status.alt;
-        m_collect_data.altitude_valid = true;
-    }
-
     char json_buffer[1024] = {0};
     JsonObject recv_json;
     if(m_is_first_start) {

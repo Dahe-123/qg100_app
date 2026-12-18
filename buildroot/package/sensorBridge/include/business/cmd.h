@@ -70,8 +70,6 @@ struct SensorData {
     int soc;                   // 电池电量 0-100
     int luxSta;                // 光照传感器电源状态 0/1
     int lux;                 // 光照强度
-    double altitude_m = 0.0;
-    bool altitude_valid = false;
 };
 
 // ========== 3. 各 method 对应的参数结构体 ==========

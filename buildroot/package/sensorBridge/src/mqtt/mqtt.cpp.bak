@@ -1,0 +1,142 @@
+#include <cstdio>
+#include <cstring>
+#include <pthread.h>
+#include <iostream>
+#include <mosquittopp.h>
+#include "../../include/mqtt/mqtt.h"
+//#include "../easyloggingpp/easylogging++.h"
+
+static int mosqppCount = 0;
+
+#define KEEP_ALIVE 60
+
+mqtt_client * mqtt_client::setParam(const char *id, const char *host, int port) {
+    int ret = 0;
+    mosqppCount++;
+    printf("%s mosqppCount=%d\n", __func__, mosqppCount);
+    if(1 == mosqppCount){
+        mosqpp::lib_init();
+    }
+
+    host_temp = host;
+    port_temp = port;
+    //connect_async(host, port, KEEP_ALIVE);
+    ret = connect(host, port, KEEP_ALIVE);
+    printf("%s mqtt2 connect=%d-%s \n",__func__, ret,mosquitto_strerror(ret));
+    loop_start();
+    return this;
+}
+
+mqtt_client::~mqtt_client()
+{
+    disconnect();
+    loop_stop();			// Kill the thread
+    mosqppCount--;
+    if(0 == mosqppCount){
+        mosqpp::lib_cleanup();
+    }
+}
+
+
+std::string mqtt_client::get_local_time() {
+	gettimeofday(&t_time, NULL);
+	char str[32];
+	struct tm *newtime = localtime(&t_time.tv_sec);;
+	strftime(str, 32, "%FT%T", newtime);
+	std::string target;
+	target.clear();
+	target.append(str);
+	target.append(".");
+	char strMsec[6] = {0};
+	sprintf(strMsec, "%ld", t_time.tv_usec);
+	target.append(strMsec);
+	return target;
+}
+
+void mqtt_client::on_connect(int rc)
+{
+	//LOG_INFO << "mqtt_client " << __func__ << " Connected with code " << rc;
+	if(rc == 0){
+		/* Only attempt to subscribe on a successful connect. */
+		subscribe(NULL, "+/btManager/#");
+		subscribe(NULL, "+/M-btManager/#");
+		//LOG_INFO << "subscribe topic : +/btManager/#";
+		//LOG_INFO << "subscribe topic : +/M-btManager/#";
+	}
+}
+
+mqtt_client * mqtt_client::GetInstance()
+{
+    static mqtt_client instance;
+
+    return &instance;
+}
+
+
+void mqtt_client::on_disconnect(int rc)
+{
+	//LOG_INFO << "mqtt_client " << __func__ << " disConnected with code " << rc;
+	if(rc != 0) { // disconnect by some accident
+		connect_async(host_temp, port_temp, keepalive);
+		loop_start();
+	}
+}
+
+void mqtt_client::register_msg_callback(on_message_rcved_cb p_msg_cb)
+{
+	p_message_callback = p_msg_cb;
+}
+
+void mqtt_client::on_message(const struct mosquitto_message *message)
+{
+	//LOG_INFO << __func__<< ": time: " << get_local_time().c_str();
+	//LOG_INFO << "Topic : " << message->topic;
+	std::cout << "mqtt_client::recv, Topic: " << message->topic << std::endl;
+//	handleReqAckMessage((INT8U*)message->payload);
+	if(p_message_callback != NULL)
+			(*p_message_callback)((char *)message->topic,(unsigned char*)(message->payload), message->payloadlen);
+	
+}
+
+void mqtt_client::on_subscribe(int mid, int qos_count, const int *granted_qos)
+{
+	//LOG_INFO << "mqtt_client Subscription succeeded " << mid;
+}
+
+void mqtt_client::on_log(int level, const char *str)
+{
+	/* Pring all log messages regardless of level. */
+
+	switch(level){
+		//case MOSQ_LOG_DEBUG:
+		//case MOSQ_LOG_INFO:
+		//case MOSQ_LOG_NOTICE:
+		//case MOSQ_LOG_WARNING:
+		case MOSQ_LOG_ERR: {
+			//LOG_INFO << level << ":" << str;
+		}
+	}
+}
+
+void mqtt_client::on_publish(int mid)
+{
+	//LOG_INFO << "mqtt_client on_publish succeeded " << mid;
+}
+
+bool mqtt_client::send_message(const char* topic, const  char * _message, int len)
+{
+	// Send message - depending on QoS, mosquitto lib managed re-submission this the thread
+	//
+	// * NULL : Message Id (int *) this allow to latter get status of each message
+	// * topic : topic to be used
+	// * lenght of the message
+	// * message
+	// * qos (0,1,2)
+	// * retain (boolean) - indicates if message is retained on broker or not
+	// Should return MOSQ_ERR_SUCCESS
+	int ret;
+	ret = publish(NULL, topic, len, _message);
+	printf("mqtt_client::send_message, ret: %d, topic: %s\n", ret, topic);
+	//LOG_INFO << __func__ << ": time: " << get_local_time().c_str();
+	return ( ret == MOSQ_ERR_SUCCESS );
+}

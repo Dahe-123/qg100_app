@@ -6,7 +6,6 @@
 #include "business/step_manage.h"
 #include "business/heartbeat.h"
 #include "business/debug_cmd.h"
-#include "business/ntrip_manage.h"
 
 #undef TAG
 #define TAG "JSON:"
@@ -78,10 +77,6 @@ s32 JsonMsgProc(void* mqtt_obj, MqttFrame& recv_frame) {
                 fan_ctrl->Trigger(std::stoi(msg.params["camSta"]));
                 LightCtrl* light_ctrl = LightCtrl::GetInstance();
                 light_ctrl->Trigger(std::stoi(msg.params["camSta"]));
-                ThreadNtrip* ntrip = ThreadNtrip::GetInstance();
-                if(ntrip) {
-                    ntrip->SetPowerEnabled(std::stoi(msg.params["camSta"]) == 1);
-                }
             }
             if(msg.method == "surveillance") {
                 Camera2Ctrl* camera2_ctrl = Camera2Ctrl::GetInstance();
@@ -93,7 +88,7 @@ s32 JsonMsgProc(void* mqtt_obj, MqttFrame& recv_frame) {
                 camera2_ctrl->Trigger(std::stoi(msg.params["surveillance-2"]), 2);
             }
 
-            if(msg.method == "get_sensor_data" || msg.method == "get_sensor") {
+            if(msg.method == "get_sensor_data") {
                 BY48Ctrl* by48_step_ctrl = BY48Ctrl::GetInstance();
                 by48_step_ctrl->Trigger();
 

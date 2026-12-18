@@ -1,0 +1,39 @@
+
+
+#ifndef MQTT_CLIENT_SUB_CONVERSION_H
+#define MQTT_CLIENT_SUB_CONVERSION_H
+
+#include <sys/time.h>
+#include <mosquittopp.h>
+#include <cstring>
+#include <string>
+
+typedef void (*on_message_rcved_cb)(char *topic,unsigned char *p_msg, int msg_len);
+
+
+class mqtt_client : public mosqpp::mosquittopp
+{
+	private:
+		const char	*host_temp;
+		int		port_temp;
+		int keepalive;
+		struct timeval t_time;
+		long long t_time_count;
+		on_message_rcved_cb p_message_callback;
+
+	public:
+        mqtt_client * setParam(const char *id, const char *host, int port);
+		~mqtt_client();
+		std::string get_local_time();
+        static mqtt_client * GetInstance();
+		void on_connect(int rc);
+		void on_disconnect(int rc);
+		void register_msg_callback(on_message_rcved_cb p_msg_cb);
+		void on_message(const struct mosquitto_message *message);
+		void on_subscribe(int mid, int qos_count, const int *granted_qos);
+		void on_log(int level, const char *str);
+		void on_publish(int mid);
+		bool send_message(const char* topic, const  char * _message, int len);
+};
+
+#endif
