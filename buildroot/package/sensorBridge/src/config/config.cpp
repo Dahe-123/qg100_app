@@ -5,6 +5,7 @@
 #include "config/config.h"
 #include "basic/auto_file.h"
 #include "basic/auto_singleton.h"
+#include <cmath>
 
 Config* Config::m_instance = nullptr;
 
@@ -66,6 +67,12 @@ int Config::configDefaultPara() {
     jsonNtrip.Add("min_quality", (s32)4);
     jsonNtrip.Add("report_interval_ms", (s32)5000);
     jsonRoot.Add("ntrip",jsonNtrip);
+
+    // 水位计算参数
+    JsonObject jsonWater;
+    jsonWater.Add("datum_offset", (f64)9.79);
+    jsonWater.Add("antenna_to_water", (f64)0.278);
+    jsonRoot.Add("water", jsonWater);
 
     //stepper duty
     JsonObject jsonDuty;
@@ -226,6 +233,18 @@ int Config::loadConfig() {
         }
     }
 
+    // 水位计算参数
+    JsonObject jsonWater;
+    f64 water_value = 0.0;
+    if (jsonRoot.Get("water", jsonWater)) {
+        if (jsonWater.Get("datum_offset", water_value)) {
+            m_config.water.datum_offset = water_value;
+        }
+        if (jsonWater.Get("antenna_to_water", water_value)) {
+            m_config.water.antenna_to_water = water_value;
+        }
+    }
+
     //StepperDuty
     m_config.duty.value = 40;
     if(jsonRoot.Get("stepper",jsonDuty)){
@@ -349,6 +368,29 @@ int Config::loadConfig() {
 int Config::getConfig(DeviceConfig &config) {
     config = m_config;
     return 0;
+}
+
+bool Config::setWaterConfig(double datum_offset, double antenna_to_water) {
+    if (!std::isfinite(datum_offset) || !std::isfinite(antenna_to_water)) {
+        return false;
+    }
+
+    JsonObject jsonRoot = JsonObject::CreateJsonObjectByJsonFile(DEFAULT_CONFIG_PATH, true);
+    JsonObject jsonOldWater;
+    JsonObject jsonWater;
+    jsonWater.Add("datum_offset", (f64)datum_offset);
+    jsonWater.Add("antenna_to_water", (f64)antenna_to_water);
+
+    if (jsonRoot.Get("water", jsonOldWater)) {
+        jsonRoot.Replace("water", jsonWater);
+    } else {
+        jsonRoot.Add("water", jsonWater);
+    }
+
+    saveJson(jsonRoot);
+    m_config.water.datum_offset = datum_offset;
+    m_config.water.antenna_to_water = antenna_to_water;
+    return true;
 }
 
 

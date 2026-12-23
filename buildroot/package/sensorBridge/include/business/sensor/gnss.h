@@ -33,6 +33,7 @@ struct GgaData {
     double   alt;         // GGA 海拔高（MSL），米，可为负
     double   geoid_sep;   // 大地水准面差距，米；椭球高 = alt + geoid_sep
     float    diff_age;    // 差分龄期，秒
+    std::string station_id; // 基站号，GGA 第 14 字段
 
     GgaData();
     bool IsFixed() const { return valid && quality == 4 && position_valid && altitude_valid; }

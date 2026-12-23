@@ -7,6 +7,8 @@
 #include "business/heartbeat.h"
 #include "business/debug_cmd.h"
 #include "business/ntrip_manage.h"
+#include "config/config.h"
+#include <cmath>
 
 #undef TAG
 #define TAG "JSON:"
@@ -32,16 +34,16 @@ int IsTopicForThisDevice(const std::string& topic) {
     SensorInfo* sensor_read = SensorInfo::GetInstance();
     sensor_read->Getvalue(imei, device_name, iccid);
 
-    // ·½·¨1£º¼ì²é topic Ä©Î²ÊÇ·ñÒÔÉè±¸Ãû½áÎ²
+    // æ–¹æ³•1ï¼šæ£€æŸ¥ topic æœ«å°¾æ˜¯å¦ä»¥è®¾å¤‡åç»“å°¾
     if (topic.length() >= device_name.length() &&
         topic.compare(topic.length() - device_name.length(), device_name.length(), device_name) == 0) {
         return 1;
     }
     
-    // ·½·¨2£º¼ì²éÉè±¸ÃûÇ°ºóÊÇ·ñÓÐ·Ö¸ô·û
+    // æ–¹æ³•2ï¼šæ£€æŸ¥è®¾å¤‡åå‰åŽæ˜¯å¦æœ‰åˆ†éš”ç¬¦
     size_t pos = topic.find(device_name);
     if (pos != std::string::npos) {
-        // ¼ì²éÉè±¸ÃûÇ°ºóµÄ×Ö·û£¬È·±£ÊÇ¶ÀÁ¢µÄµ¥´Ê
+        // æ£€æŸ¥è®¾å¤‡åå‰åŽçš„å­—ç¬¦ï¼Œç¡®ä¿æ˜¯ç‹¬ç«‹çš„å•è¯
         char prev = (pos > 0) ? topic[pos - 1] : '/';
         char next = (pos + device_name.length() < topic.length()) ? topic[pos + device_name.length()] : '/';
         
@@ -78,10 +80,82 @@ s32 JsonMsgProc(void* mqtt_obj, MqttFrame& recv_frame) {
                 fan_ctrl->Trigger(std::stoi(msg.params["camSta"]));
                 LightCtrl* light_ctrl = LightCtrl::GetInstance();
                 light_ctrl->Trigger(std::stoi(msg.params["camSta"]));
+            }
+
+            if (msg.method == "rtk_power") {
                 ThreadNtrip* ntrip = ThreadNtrip::GetInstance();
-                if(ntrip) {
-                    ntrip->SetPowerEnabled(std::stoi(msg.params["camSta"]) == 1);
+                int power = msg.params.count("power") ? std::stoi(msg.params["power"]) : -1;
+                bool accepted = ntrip && (power == 0 || power == 1);
+                if (accepted) {
+                    ntrip->SetPowerEnabled(power == 1);
                 }
+
+                SensorInfo* sensor_read = SensorInfo::GetInstance();
+                std::string imei, device_name, iccid;
+                sensor_read->Getvalue(imei, device_name, iccid);
+
+                JsonObject response;
+                JsonObject params;
+                response.Add("method", "rtk_power");
+                params.Add("imei", imei);
+                params.Add("msgCode", accepted ? 1 : -1);
+                response.Add("params", params);
+
+                std::string response_topic = "v1/devices/me/rpc/response/" + device_name;
+                MqttManager::GetInstance()->Send(mqtt_obj, response_topic, response);
+            }
+
+            if (msg.method == "rtk_measure") {
+                ThreadNtrip* ntrip = ThreadNtrip::GetInstance();
+                bool accepted = ntrip && ntrip->RequestRtkMeasure();
+
+                SensorInfo* sensor_read = SensorInfo::GetInstance();
+                std::string imei, device_name, iccid;
+                sensor_read->Getvalue(imei, device_name, iccid);
+
+                JsonObject response;
+                JsonObject params;
+                response.Add("method", "rtk_measure");
+                params.Add("imei", imei);
+                params.Add("msgCode", accepted ? 1 : -1);
+                response.Add("params", params);
+
+                std::string response_topic = "v1/devices/me/rpc/response/" + device_name;
+                MqttManager::GetInstance()->Send(mqtt_obj, response_topic, response);
+            }
+
+            if (msg.method == "set_water_offset") {
+                double datum_offset = 0.0;
+                double antenna_to_water = 0.0;
+                bool valid = msg.params.count("datum_offset") &&
+                             msg.params.count("antenna_to_water");
+                if (valid) {
+                    datum_offset = std::stod(msg.params["datum_offset"]);
+                    antenna_to_water = std::stod(msg.params["antenna_to_water"]);
+                    valid = std::isfinite(datum_offset) && std::isfinite(antenna_to_water);
+                }
+
+                bool saved = valid && Config::GetInstance()->setWaterConfig(
+                    datum_offset, antenna_to_water);
+
+                SensorInfo* sensor_read = SensorInfo::GetInstance();
+                std::string imei, device_name, iccid;
+                sensor_read->Getvalue(imei, device_name, iccid);
+
+                JsonObject response;
+                JsonObject params;
+                response.Add("method", "set_water_offset");
+                params.Add("imei", imei);
+                params.Add("msgCode", saved ? 1 : -1);
+                if (saved) {
+                    params.Add("datum_offset", (f64)datum_offset);
+                    params.Add("antenna_to_water", (f64)antenna_to_water);
+                }
+                response.Add("params", params);
+
+                std::string response_topic = "v1/devices/me/rpc/response/" + device_name;
+                MqttManager::GetInstance()->Send(mqtt_obj,
+                    response_topic, response);
             }
             if(msg.method == "surveillance") {
                 Camera2Ctrl* camera2_ctrl = Camera2Ctrl::GetInstance();
@@ -100,7 +174,7 @@ s32 JsonMsgProc(void* mqtt_obj, MqttFrame& recv_frame) {
                 SensorInfo* sensor_read = SensorInfo::GetInstance();
                 sensor_read->Trigger();
             }
-            // ÒÆµ½cat1Ä£×é
+            // ç§»åˆ°cat1æ¨¡ç»„
             // if(msg.method == "register") {
             //     HeartBeatManager* hb_mananger = HeartBeatManager::GetInstance();
             //     LogN(TAG, "register reply\n");

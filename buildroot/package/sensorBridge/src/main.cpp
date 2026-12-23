@@ -238,6 +238,43 @@ int main(int argc, char *argv[]) {
             LOG_SYNC(TAG);
             exit(-1);
         }
+
+        RtkResult rtk_result;
+        ThreadNtrip* ntrip = ThreadNtrip::GetInstance();
+        while (ntrip && ntrip->PopRtkResult(rtk_result)) {
+            std::string imei, device_name, iccid;
+            SensorInfo::GetInstance()->Getvalue(imei, device_name, iccid);
+
+            JsonObject result_json;
+            JsonObject result_params;
+            result_json.Add("method", "rtk_result");
+            result_params.Add("imei", imei);
+            result_params.Add("ok", rtk_result.ok ? 1 : 0);
+            if (rtk_result.ok) {
+                result_params.Add("utc", rtk_result.last_gga.utc);
+                result_params.Add("lat", (f64)rtk_result.last_gga.lat);
+                result_params.Add("lon", (f64)rtk_result.last_gga.lon);
+                result_params.Add("quality", rtk_result.last_gga.quality);
+                result_params.Add("sats", rtk_result.last_gga.sats);
+                result_params.Add("hdop", (f64)rtk_result.last_gga.hdop);
+                result_params.Add("gga_altitude", (f64)rtk_result.gga_altitude);
+                result_params.Add("geoid_sep", (f64)rtk_result.geoid_sep);
+                result_params.Add("ellipsoid_height", (f64)rtk_result.ellipsoid_height);
+                result_params.Add("diff_age", (f64)rtk_result.last_gga.diff_age);
+                result_params.Add("station_id", rtk_result.last_gga.station_id);
+                result_params.Add("datum_offset", (f64)rtk_result.datum_offset);
+                result_params.Add("antenna_to_water", (f64)rtk_result.antenna_to_water);
+                result_params.Add("altitude", (f64)rtk_result.altitude);
+                result_params.Add("raw", rtk_result.last_gga.sentence);
+            } else {
+                result_params.AddNull("altitude");
+            }
+            result_json.Add("params", result_params);
+
+            std::string topic = "v1/devices/me/rpc/response/" + device_name;
+            mqtt_manager->Send(mqtt_obj, topic, result_json);
+        }
+
         s32 ret = mqtt_manager->Recv(mqtt_obj, recv_frame, 1000);
         if (ret <= 0) {
             continue;

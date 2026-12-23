@@ -7,9 +7,7 @@
 #include "basic/auto_cjson.h"
 
 
-
-//#define VERSION "2026-10-29 v1.0.0.9"
-#define VERSION "2026-12-17 v1.0.0.10"//新增RTK功能
+#define VERSION "2026-12-23 v1.0.0.11"//修正了RTK采集的全新逻辑哦
 #define APP_NAME "sensorBridge"
 
 
@@ -51,6 +49,12 @@ struct NtripConfig {
     int         local_port      = 2102;               // str2str 本地 TCP
     int         min_quality     = 4;                  // 只认 RTK 固定解
     int         report_interval_ms = 5000;            // 上报周期（阶段 D 用）
+};
+
+// 水位计算配置
+struct WaterConfig {
+    double datum_offset = 9.79;      // 基准面偏移，米
+    double antenna_to_water = 0.278; // 天线到水面的距离，米
 };
 
 // 步进电机Duty 配置
@@ -98,6 +102,7 @@ struct DeviceConfig {
     HeartConfig heartbeat;              // 心跳
     MqttConfig mqtt;                    // MQTT 配置
     NtripConfig ntrip;                  // CORS / RTK 差分
+    WaterConfig water;                  // 水位计算参数
     StepperDuty duty;                    // Duty 配置
     EthConfig debug;                    // 调试网口 配置
     SerialDeviceConfig battery;         // 外部电池
@@ -120,6 +125,7 @@ private:
 public:
     Config();
     int getConfig(DeviceConfig &config);
+    bool setWaterConfig(double datum_offset, double antenna_to_water);
     static Config* GetInstance();
 };
 

@@ -51,6 +51,9 @@ ThreadNtrip::ThreadNtrip(ThreadArgc argc, u32 max_abnormal_cycle,
     : ThreadObjectAbstract(argc, max_abnormal_cycle, thread_name, monitor_flag),
       m_tcp(-1), m_control(-1), m_pid(-1), m_pid_start_ms(0), m_start_fail(0), m_next_start_ms(0),
       m_last_check_ms(0), m_next_tcp_ms(0), m_next_serial_ms(0), m_serial_fail(0),
+      m_rtk_start_requested(false), m_rtk_busy(false),
+      m_rtk_start_ms(0), m_rtk_altitude_sum(0.0), m_rtk_geoid_sum(0.0),
+      m_rtk_sample_count(0),
       m_power_requested(false), m_power_active(false), m_next_power_ms(0),
       m_next_gga_command_ms(0), m_gga_received(false),
       m_request_position_set(false), m_request_ms(0) {
@@ -69,6 +72,20 @@ ThreadNtrip::~ThreadNtrip() {
 
 ThreadNtrip *ThreadNtrip::GetInstance() {
     return m_instance;
+}
+bool ThreadNtrip::RequestRtkMeasure()
+{
+    MutexGuard lock(m_lock);
+    if (!m_status.enabled || !m_status.correction_config_valid ||
+        !m_power_requested || !m_status.powered || !m_status.serial_open) {
+        return false; // RTK 硬件和通信尚未准备好
+    }
+    if (m_rtk_busy) {
+        return false; // 已有一轮采集正在进行
+    }
+    m_rtk_busy = true;
+    m_rtk_start_requested = true;
+    return true;
 }
 
 void ThreadNtrip::GetStatus(NtripStatus &status) {
@@ -553,8 +570,79 @@ bool GgaEpochTracker::Apply(const GgaData &gga, NtripStatus &status)
 void ThreadNtrip::UpdateGga(const GgaData &gga)
 {
     if (gga.valid) m_gga_received = true;
+
+    bool new_epoch = false;
+    {
+        MutexGuard lock(m_lock);
+        new_epoch = m_epoch_tracker.Apply(gga, m_status); // 更新最近一条 GGA 状态
+    }
+
+    if (new_epoch) {
+        ProcessRtkGga(gga); // 只有新历元才有资格参与本轮采样
+    }
+}
+
+void ThreadNtrip::ProcessRtkGga(const GgaData &gga)
+{
+    if (!gga.IsFixed() || !gga.geoid_valid) {
+        return; // 非固定解或无有效 geoid_sep 不计入样本，已有样本继续保留
+    }
+
+    bool completed = false;
+    {
+        MutexGuard lock(m_lock);
+        if (!m_rtk_busy || !m_power_requested) {
+            return; // 当前没有正在执行的 RTK 任务
+        }
+
+        m_rtk_altitude_sum += gga.alt;
+        m_rtk_geoid_sum += gga.geoid_sep;
+        m_rtk_sample_count++;
+        m_rtk_last_gga = gga;
+        completed = m_rtk_sample_count >= 30;
+    }
+
+    if (completed) {
+        FinishRtkTask(true); // 收满 30 个固定解，成功结束本轮任务
+    }
+}
+
+void ThreadNtrip::FinishRtkTask(bool ok)
+{
+    RtkResult result;
+    bool had_task = false;
+    {
+        MutexGuard lock(m_lock);
+        had_task = m_rtk_busy;
+        result.ok = had_task && ok && m_rtk_sample_count >= 30;
+        if (result.ok) {
+            result.gga_altitude = m_rtk_altitude_sum / m_rtk_sample_count;
+            result.geoid_sep = m_rtk_geoid_sum / m_rtk_sample_count;
+            result.last_gga = m_rtk_last_gga;
+            DeviceConfig current_config;
+            Config::GetInstance()->getConfig(current_config); // 采集完成时取最新成功保存的水位参数
+            result.datum_offset = current_config.water.datum_offset;
+            result.antenna_to_water = current_config.water.antenna_to_water;
+            result.ellipsoid_height = result.gga_altitude + result.geoid_sep;
+            result.altitude = result.ellipsoid_height - result.datum_offset - result.antenna_to_water;
+        }
+        if (had_task) {
+            m_rtk_results.push_back(result); // 主线程稍后通过 PopRtkResult 取走
+        }
+        m_rtk_busy = false;
+        m_rtk_start_requested = false;
+    }
+}
+
+bool ThreadNtrip::PopRtkResult(RtkResult &result)
+{
     MutexGuard lock(m_lock);
-    m_epoch_tracker.Apply(gga, m_status);
+    if (m_rtk_results.empty()) {
+        return false;
+    }
+    result = m_rtk_results.front();
+    m_rtk_results.pop_front();
+    return true;
 }
 
 void ThreadNtrip::ReadTcp() {
@@ -643,10 +731,49 @@ s32 ThreadNtrip::Run(void *argc) {
     m_next_serial_ms = 0;
     m_next_tcp_ms = 0;
     m_last_check_ms = 0;
-    StartStr2str();
+
+    bool rtk_active = false; // 当前是否正在执行一轮 RTK 采集
 
     while (true) {
         Clear();
+
+        bool measure_requested = false;
+        {
+            MutexGuard lock(m_lock);
+            measure_requested = m_rtk_start_requested;
+            m_rtk_start_requested = false;
+        }
+
+        if (measure_requested) {
+            MutexGuard lock(m_lock);
+            m_rtk_start_ms = NowMs();
+            m_rtk_altitude_sum = 0.0;
+            m_rtk_geoid_sum = 0.0;
+            m_rtk_sample_count = 0;
+            m_rtk_last_gga = GgaData();
+            rtk_active = true;
+        }
+
+        bool power_requested = false;
+        bool task_busy = false;
+        {
+            MutexGuard lock(m_lock);
+            power_requested = m_power_requested;
+            task_busy = m_rtk_busy;
+        }
+        if (task_busy && !power_requested) {
+            FinishRtkTask(false); // 主动关电时中止采集并生成失败结果
+            rtk_active = false;
+        }
+
+        if (!power_requested && m_power_active) {
+            StopStr2str();
+        }
+
+        if (rtk_active && NowMs() - m_rtk_start_ms >= 180000) {
+            FinishRtkTask(false); // 超时只结束采集，不关闭通信和 OUT9
+            rtk_active = false;
+        }
 
         if (UpdatePower()) {
             OpenSerialIfNeeded();
@@ -654,7 +781,19 @@ s32 ThreadNtrip::Run(void *argc) {
             InitializeGga();
             ReadTcp();
         }
-        CheckStr2str();
+
+        {
+            MutexGuard lock(m_lock);
+            if (!m_rtk_busy) {
+                rtk_active = false;
+            }
+        }
+
+        // OUT9 实际上电后，str2str 和 CORS 通信持续运行，与采集任务无关。
+        if (m_power_active) {
+            CheckStr2str();
+        }
+
         SleepMSec(100);
     }
 

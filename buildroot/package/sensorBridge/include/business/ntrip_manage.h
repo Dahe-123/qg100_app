@@ -2,6 +2,7 @@
 #ifndef _NTRIP_MANAGE_H
 #define _NTRIP_MANAGE_H
 
+#include <deque>
 #include <sys/types.h>
 
 #include "basic/basic_include_all.h"
@@ -78,6 +79,21 @@ struct NtripStatus {
     }
 };
 
+struct RtkResult {
+    bool ok;
+    GgaData last_gga;
+    double gga_altitude;
+    double geoid_sep;
+    double datum_offset;
+    double antenna_to_water;
+    double ellipsoid_height;
+    double altitude;
+
+    RtkResult() : ok(false), gga_altitude(0.0), geoid_sep(0.0),
+                  datum_offset(0.0), antenna_to_water(0.0),
+                  ellipsoid_height(0.0), altitude(0.0) {}
+};
+
 // 只维护历元与定位快照，不操作硬件；采集线程和离线测试共用此逻辑。
 // Apply 本身不加锁，业务线程必须在持有状态锁时调用。
 class GgaEpochTracker {
@@ -109,10 +125,12 @@ public:
     void GetStatus(NtripStatus &status);
     static ThreadNtrip *GetInstance();
     void SetPowerEnabled(bool enabled);
+    bool RequestRtkMeasure(); // 请求采集一轮 30 个固定解
     // 获取近期的 RTK 固定解。
     // 成功返回 true，并通过 status 输出状态；
     // 失败返回 false，此时不要把 status 当作可用定位结果。
     bool GetFixedStatus(NtripStatus &status,uint64_t max_age_ms = 3000);
+    bool PopRtkResult(RtkResult &result); // 取出一条已经完成的采集结果
 
 private:
     bool UpdatePower();
@@ -132,6 +150,8 @@ private:
     void InvalidateFix();
     bool GetRequestPosition(NtripStatus &status);
     void UpdateCorrectionPosition();
+    void ProcessRtkGga(const GgaData &gga); // 把固定解历元计入本轮 RTK 采样
+    void FinishRtkTask(bool ok);            // 统一生成结果并清理任务状态
 
     DeviceConfig  m_cfg;
     GnssSerial    m_serial;
@@ -151,6 +171,15 @@ private:
     uint64_t m_next_tcp_ms;
     uint64_t m_next_serial_ms;
     int      m_serial_fail;
+
+    bool m_rtk_start_requested;
+    bool m_rtk_busy;
+    uint64_t m_rtk_start_ms;       // 本轮任务开始时间，用于 180 秒超时
+    double m_rtk_altitude_sum;     // 有效固定解的 GGA 海拔高累加值
+    double m_rtk_geoid_sum;        // 有效固定解的大地水准面差距累加值
+    int m_rtk_sample_count;        // 已累计的有效固定解数量
+    GgaData m_rtk_last_gga;        // 最后一个有效固定解
+    std::deque<RtkResult> m_rtk_results; // 完成结果队列，供主线程取走
 
     bool m_power_requested;
     bool m_power_active;

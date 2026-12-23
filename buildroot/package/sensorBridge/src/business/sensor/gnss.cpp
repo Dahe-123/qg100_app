@@ -111,7 +111,7 @@ GgaData::GgaData()
     : valid(false), position_valid(false), altitude_valid(false),
       geoid_valid(false), diff_age_valid(false), utc_ms(0), local_ms(0),
       utc(0.0), lat(0.0), lon(0.0), quality(0), sats(0), hdop(99.9f),
-      alt(0.0), geoid_sep(0.0), diff_age(0.0f) {
+      alt(0.0), geoid_sep(0.0), diff_age(0.0f), station_id("") {
 }
 
 /* ============================== GgaParser ============================== */
@@ -250,6 +250,7 @@ bool GgaParser::ParseLine(const std::string &line, GgaData &out) {
     double age = 0.0;
     gga.diff_age_valid = ParseNumber(f[13], age) && age >= 0.0 && age <= FLT_MAX;
     if (gga.diff_age_valid) gga.diff_age = (float)age;
+    gga.station_id = f[14]; // GGA 第 14 字段：差分基站号
 
     bool no_fix = quality_ok && gga.quality == 0;
     bool empty_position = f[2].empty() && f[3].empty() && f[4].empty() && f[5].empty();

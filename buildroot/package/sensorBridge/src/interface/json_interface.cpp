@@ -46,11 +46,17 @@ s32 JsonCommonrInterface::decodeAndGet(JsonObject& json, MqttMessage &msg) {
     msg.method = method;
 
     if (json.Get("params", body_json)) {
-        // ---------- µ¥¸ö²ÎÊı¸ñÊ½ ----------
+        // ---------- å•ä¸ªå‚æ•°æ ¼å¼ ----------
         int code = -1;
         std::string str = "";
         if (body_json.Get("sensorSta", code)) {
             msg.params["sensorSta"] = std::to_string(code);
+        }
+        if (body_json.Get("rtkSta", code)) {
+            msg.params["rtkSta"] = std::to_string(code);
+        }
+        if (body_json.Get("power", code)) {
+            msg.params["power"] = std::to_string(code);
         }
         if (body_json.Get("camSta", code)) {
             msg.params["camSta"] = std::to_string(code);
@@ -60,6 +66,13 @@ s32 JsonCommonrInterface::decodeAndGet(JsonObject& json, MqttMessage &msg) {
         }
         if (body_json.Get("msg", str)) {
             msg.params["msg"] = str;
+        }
+        f64 numeric_value = 0.0;
+        if (body_json.Get("datum_offset", numeric_value)) {
+            msg.params["datum_offset"] = std::to_string(numeric_value);
+        }
+        if (body_json.Get("antenna_to_water", numeric_value)) {
+            msg.params["antenna_to_water"] = std::to_string(numeric_value);
         }
         if (body_json.Get("surveillance", code)) {
             msg.params["surveillance"] = std::to_string(code);
@@ -320,7 +333,7 @@ s32 JsonSensorDataInterface::encodeCmdReqManual(char *buffer, int size, SensorDa
     if(msg.altitude_valid) {
         snprintf(altitude_buf, sizeof(altitude_buf), "%.3f", msg.altitude_m);
     }
-    // ¹¹ÔìÍêÕûµÄ JSON ×Ö·û´®
+    // æ„é€ å®Œæ•´çš„ JSON å­—ç¬¦ä¸²
     int len = snprintf(buffer, size,
         "{"
         "\"method\": \"%s\","
@@ -347,7 +360,7 @@ s32 JsonSensorDataInterface::encodeCmdReqManual(char *buffer, int size, SensorDa
         msg.imei.c_str(),
         msg.camSta,
         msg.sensorName.c_str(),
-        roundf(msg.temperature * 10.0f) / 10.0f,  // 26.8  //±£ÁôÒ»Î»Ğ¡Êıµã
+        roundf(msg.temperature * 10.0f) / 10.0f,  // 26.8  //ä¿ç•™ä¸€ä½å°æ•°ç‚¹
         roundf(msg.humidity * 10.0f) / 10.0f,     // 50.5
         roundf(msg.dewPoint * 10.0f) / 10.0f,     // 15.6
         msg.lat_dir,
